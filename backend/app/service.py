@@ -1,6 +1,7 @@
 import json
 import os
 from urllib.error import URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from sqlalchemy import select
@@ -139,36 +140,53 @@ def complete_task(db: Session, number: str, task_id: int) -> dict:
 
 
 def _extract_request(message: str) -> dict:
-    api_key = os.getenv("OPENAI_API_KEY")
+    api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("AI extraction is not configured.")
+    model = quote(os.getenv("GEMINI_MODEL", "gemini-2.5-flash"), safe="")
     payload = {
-        "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-        "messages": [
-            {
-                "role": "system",
-                "content": (
+        "systemInstruction": {
+            "parts": [
+                {
+                    "text": (
                     "Extract a hotel guest message as JSON only with string arrays "
                     "requests, tasks, and notes. Do not invent details. If unclear, "
                     "return empty arrays. A task is a concrete staff action."
-                ),
-            },
-            {"role": "user", "content": message},
-        ],
-        "response_format": {"type": "json_object"},
-        "temperature": 0,
+                    )
+                }
+            ]
+        },
+        "contents": [{"role": "user", "parts": [{"text": message}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0},
     }
     request = Request(
-        os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/") + "/chat/completions",
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
         method="POST",
     )
     try:
         with urlopen(request, timeout=15) as response:
             result = json.loads(response.read().decode("utf-8"))
-        content = result["choices"][0]["message"]["content"]
-        extracted = json.loads(content)
+        if not isinstance(result, dict):
+            raise ValueError("Gemini returned an invalid result.")
+        candidates = result.get("candidates")
+        if not isinstance(candidates, list) or not candidates:
+            raise ValueError("Gemini returned no candidate.")
+        candidate = candidates[0]
+        content = candidate.get("content") if isinstance(candidate, dict) else None
+        parts = content.get("parts") if isinstance(content, dict) else None
+        if not isinstance(parts, list):
+            raise ValueError("Gemini returned invalid content.")
+        text_parts = [
+            part["text"]
+            for part in parts
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        ]
+        if not text_parts:
+            raise ValueError("Gemini returned no text.")
+        content_text = "".join(text_parts)
+        extracted = json.loads(content_text)
         if not isinstance(extracted, dict):
             raise ValueError("AI returned an invalid result.")
         values = {}
@@ -180,7 +198,7 @@ def _extract_request(message: str) -> dict:
         if not any(values.values()):
             raise ValueError("AI could not identify a clear request.")
         return values
-    except (URLError, TimeoutError, KeyError, TypeError, json.JSONDecodeError) as exc:
+    except (URLError, TimeoutError, KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
         raise ValueError("AI extraction is unavailable or returned an invalid result.") from exc
 
 

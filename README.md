@@ -29,7 +29,7 @@ A lightweight housekeeping operations dashboard for hotel staff. StayOps groups 
 - Assign an available cleaner to a room's pending cleaning task.
 - Complete a task; completing a cleaning task marks the room ready.
 - Add staff tasks and record guest messages from the room panel.
-- Optionally use an OpenAI-compatible chat-completions API to extract guest requests, staff tasks, and notes.
+- Optionally use the Google Gemini API to extract guest requests, staff tasks, and notes.
 - Preserve the original guest message for staff review when AI extraction is not configured, unavailable, invalid, or unclear.
 - Start with ten sample rooms (101–110), three sample cleaners, and example cleaning assignments.
 
@@ -56,7 +56,7 @@ flowchart LR
     API[FastAPI REST API]
     Logic[Housekeeping service layer]
     DB[(PostgreSQL)]
-    LLM[Optional OpenAI-compatible API]
+    LLM[Optional Google Gemini API]
 
     Staff --> UI
     UI -->|HTTP JSON| API
@@ -201,13 +201,12 @@ Set values in the root `.env` file. Environment variables explicitly set in the 
 | `DATABASE_URL` | No | `postgresql+psycopg://stayops:stayops@localhost:5432/stayops` | SQLAlchemy database URL. |
 | `FRONTEND_ORIGINS` | No | `http://localhost:3000` | Comma-separated browser origins permitted by the API CORS middleware. |
 | `NEXT_PUBLIC_API_URL` | No | `http://localhost:8000` | API base URL compiled into the Next.js browser bundle. Set before building the frontend. |
-| `OPENAI_API_KEY` | No | Unset | API key for optional guest-request extraction. |
-| `OPENAI_MODEL` | No | `gpt-4o-mini` | Chat-completions model for extraction. |
-| `OPENAI_BASE_URL` | No | `https://api.openai.com/v1` | OpenAI-compatible API base URL. |
+| `GEMINI_API_KEY` | No | Unset | Google AI Studio API key for guest-request extraction. |
+| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model used for extraction. |
 
 `NEXT_PUBLIC_API_URL` is public browser configuration; it must not contain secrets. Never put API keys in `NEXT_PUBLIC_*` variables or commit them to Git.
 
-When AI is not configured, the application still saves guest messages as `NEEDS_REVIEW`. When configured, the guest's original message is sent to the configured model endpoint. Review your provider's privacy and data-retention terms before using real guest data.
+Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/app/apikey), then set `GEMINI_API_KEY` in the root `.env` file. When AI is not configured, the application still saves guest messages as `NEEDS_REVIEW`. When configured, the guest's original message is sent to the Gemini API. Review Google's privacy and data-retention terms before using real guest data.
 
 ## Housekeeping workflows
 

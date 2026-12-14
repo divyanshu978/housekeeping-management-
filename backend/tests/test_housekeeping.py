@@ -1,3 +1,5 @@
+import json
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -79,7 +81,7 @@ def test_assigning_cleaner_updates_pending_cleaning_task():
 
 
 def test_guest_request_is_kept_for_staff_when_ai_is_unavailable(monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     response = client.post(
         "/api/rooms/101/guest-requests",
         json={"message": "Please send extra towels and skip room cleaning today."},
@@ -87,4 +89,85 @@ def test_guest_request_is_kept_for_staff_when_ai_is_unavailable(monkeypatch):
     assert response.status_code == 200
     request = response.json()["guest_requests"][0]
     assert request["original_message"] == "Please send extra towels and skip room cleaning today."
+    assert request["status"] == "NEEDS_REVIEW"
+
+
+def test_guest_request_uses_gemini_and_creates_extracted_tasks(monkeypatch):
+    class MockResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def read(self):
+            return json.dumps(
+                {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {
+                                        "text": json.dumps(
+                                            {
+                                                "requests": ["Extra towels"],
+                                                "tasks": ["Deliver extra towels"],
+                                                "notes": ["Skip room cleaning today"],
+                                            }
+                                        )
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ).encode()
+
+    def mock_urlopen(request, timeout):
+        assert request.full_url == (
+            "https://generativelanguage.googleapis.com/v1beta/"
+            "models/gemini-2.5-flash:generateContent"
+        )
+        assert request.get_header("X-goog-api-key") == "test-gemini-key"
+        assert timeout == 15
+        return MockResponse()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setattr("app.service.urlopen", mock_urlopen)
+    response = client.post(
+        "/api/rooms/101/guest-requests",
+        json={"message": "Please send extra towels and skip room cleaning today."},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    request = result["guest_requests"][0]
+    assert request["status"] == "PROCESSED"
+    assert request["extracted_requests"] == ["Extra towels"]
+    assert request["required_tasks"] == ["Deliver extra towels"]
+    assert request["notes"] == ["Skip room cleaning today"]
+    assert any(task["title"] == "Deliver extra towels" for task in result["tasks"])
+
+
+def test_invalid_gemini_response_is_saved_for_staff_review(monkeypatch):
+    class MockResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def read(self):
+            return b'{"candidates":[]}'
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setattr("app.service.urlopen", lambda *_args, **_kwargs: MockResponse())
+    response = client.post(
+        "/api/rooms/101/guest-requests",
+        json={"message": "Please bring more towels."},
+    )
+
+    assert response.status_code == 200
+    request = response.json()["guest_requests"][0]
+    assert request["original_message"] == "Please bring more towels."
     assert request["status"] == "NEEDS_REVIEW"
