@@ -198,7 +198,7 @@ Set values in the root `.env` file. Environment variables explicitly set in the 
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | No | `postgresql+psycopg://stayops:stayops@localhost:5432/stayops` | SQLAlchemy database URL. |
+| `DATABASE_URL` | No | `postgresql+psycopg://stayops:stayops@localhost:5432/stayops` | SQLAlchemy database URL. Standard `postgresql://` and `postgres://` URLs (such as Render's) are normalized to the installed Psycopg 3 driver. |
 | `FRONTEND_ORIGINS` | No | `http://localhost:3000` | Comma-separated browser origins permitted by the API CORS middleware. |
 | `NEXT_PUBLIC_API_URL` | No | `http://localhost:8000` | API base URL compiled into the Next.js browser bundle. Set before building the frontend. |
 | `GEMINI_API_KEY` | No | Unset | Google AI Studio API key for guest-request extraction. |

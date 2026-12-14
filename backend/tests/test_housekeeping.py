@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.database import Base, get_db
+from app.database import Base, get_db, normalize_database_url
 from app.main import app
 from app.models import Cleaner, Room, Task
 
@@ -44,6 +44,11 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
+
+
+def test_postgres_urls_use_psycopg3_driver():
+    assert normalize_database_url("postgresql://db.example/stayops").drivername == "postgresql+psycopg"
+    assert normalize_database_url("postgres://db.example/stayops").drivername == "postgresql+psycopg"
 
 
 def test_checkout_creates_one_cleaning_task_and_rejects_duplicate_checkout():
