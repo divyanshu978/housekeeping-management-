@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: stayops
+      POSTGRES_USER: stayops
+      POSTGRES_PASSWORD: stayops
+    ports:
+      - "5432:5432"
+    volumes:
+      - stayops-postgres:/var/lib/postgresql/data
+
+volumes:
+  stayops-postgres:
